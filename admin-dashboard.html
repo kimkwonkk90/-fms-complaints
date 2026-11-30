@@ -76,6 +76,11 @@
       padding: 2px 7px; border-radius: 100px; min-width: 20px; text-align: center;
     }
     .nav-badge.orange { background: #f59e0b; }
+    .pending-summary { display:flex; flex-wrap:wrap; gap:8px; padding:16px 20px 0; }
+    .pending-summary .ps { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:8px 14px; font-size:12px; color:#64748b; }
+    .pending-summary .ps b { display:block; font-size:18px; color:#0f172a; margin-top:2px; }
+    .pending-summary .ps.warn b { color:#dc2626; }
+    .pending-summary .ps-sep { width:1px; background:#e2e8f0; margin:0 4px; }
 
     .sidebar-bottom {
       padding: 12px;
@@ -366,6 +371,10 @@
         <span class="nav-icon">⚙️</span> 처리 중
         <span class="nav-badge orange" id="navProgress">0</span>
       </div>
+      <div class="nav-item" onclick="filterByStatus('pending')">
+        <span class="nav-icon">⏳</span> 미처리 현황
+        <span class="nav-badge" id="navPending">0</span>
+      </div>
       <div class="nav-item" onclick="filterByStatus('completed')">
         <span class="nav-icon">✅</span> 완료
       </div>
@@ -461,6 +470,7 @@
             </div>
           </div>
           <div class="card-body">
+            <div class="pending-summary" id="pendingSummary" style="display:none;"></div>
             <div class="filter-bar">
               <div class="filter-search">
                 <i class="fas fa-search"></i>
@@ -470,6 +480,7 @@
                 <option value="">전체 상태</option>
                 <option value="received">신규 접수</option>
                 <option value="in_progress">처리 중</option>
+                <option value="pending">미처리 (신규+처리 중)</option>
                 <option value="completed">완료</option>
                 <option value="rejected">반려</option>
                 <option value="deleted">삭제됨</option>
@@ -478,6 +489,9 @@
                 <option value="">전체 유형</option>
                 <option value="defect">하자 신고</option>
                 <option value="complaint">민원 접수</option>
+              </select>
+              <select class="filter-select" id="monthFilter" onchange="applyFilter()" style="display:none;">
+                <option value="">전체 기간</option>
               </select>
               <select class="filter-select" id="priFilter" onchange="applyFilter()">
                 <option value="">전체 우선순위</option>
@@ -614,6 +628,7 @@
     document.getElementById('navTotal').textContent = activeTotal;
     document.getElementById('navReceived').textContent = received;
     document.getElementById('navProgress').textContent = inProgress;
+    document.getElementById('navPending').textContent = received + inProgress;
     document.getElementById('navDeleted').textContent = deleted;
 
     if (urgent > 0) {
@@ -662,7 +677,7 @@
   function filterByStatus(status) {
     document.getElementById('statusFilter').value = status;
     applyFilter();
-    const labels = { '':'전체 민원 목록', received:'📥 신규 접수', in_progress:'⚙️ 처리 중', completed:'✅ 완료', rejected:'🚫 반려', deleted:'🗑️ 삭제됨' };
+    const labels = { '':'전체 민원 목록', received:'📥 신규 접수', in_progress:'⚙️ 처리 중', pending:'⏳ 미처리 현황', completed:'✅ 완료', rejected:'🚫 반려', deleted:'🗑️ 삭제됨' };
     document.getElementById('tableTitle').textContent = labels[status] || '📋 전체 민원 목록';
     document.getElementById('topbarTitle').textContent = labels[status]?.replace(/^[^\s]+ /,'') || '대시보드';
   }
@@ -678,20 +693,72 @@
     const kw = document.getElementById('searchInput').value.toLowerCase().trim();
     const status = document.getElementById('statusFilter').value;
     const type = document.getElementById('typeFilter').value;
-    const pri = document.getElementById('priFilter').value;
+    const pendingTab = status === 'pending';
+    // 미처리 현황 탭에서는 우선순위 대신 접수월 필터를 보여준다.
+    document.getElementById('priFilter').style.display = pendingTab ? 'none' : '';
+    document.getElementById('monthFilter').style.display = pendingTab ? '' : 'none';
+    const pri = pendingTab ? '' : document.getElementById('priFilter').value;
+    const month = pendingTab ? fillMonthFilter() : '';
     updateExportButtons(status);
     filtered = allItems.filter(i => {
       const matchKw = !kw || [i.ticket_number, i.title, i.submitter_name, i.assigned_to].filter(Boolean).some(v => String(v).toLowerCase().includes(kw));
       // 완료 건은 "완료" 탭에서만 보이도록, 그 외 탭(전체 포함)에서는 제외한다.
       const matchStatus = status === 'deleted' ? !!i.deleted_at
         : status === 'completed' ? (!i.deleted_at && i.status === 'completed')
+        : status === 'pending' ? (!i.deleted_at && (i.status === 'received' || i.status === 'in_progress'))
         : (!i.deleted_at && i.status !== 'completed' && (!status || i.status===status));
-      return matchKw && matchStatus && (!type || i.type===type) && (!pri || i.priority===pri);
+      return matchKw && matchStatus && (!type || i.type===type) && (!pri || i.priority===pri) && (!month || monthKey(i)===month);
     });
+    // 미처리 현황은 오래 기다린 건부터 보여준다.
+    if (status === 'pending') filtered.sort((a,b) => a.created_at - b.created_at);
+    renderPendingSummary(status, month);
     currentPage = 1;
     renderTable();
     renderPagination();
     saveDashboardState();
+  }
+
+  function pendingDays(i) { return Math.floor((Date.now() - Number(i.created_at)) / 86400000); }
+
+  // 미처리 현황 탭 위쪽 요약: 상태·긴급·미배정·경과일 구간별 건수 (선택한 접수월 기준, 검색/유형 필터와는 무관)
+  function isPending(i) { return !i.deleted_at && (i.status === 'received' || i.status === 'in_progress'); }
+  function monthKey(i) { const d = new Date(Number(i.created_at)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+
+  // 접수월 목록을 미처리 건이 있는 달만, 최근 달부터 채운다. 선택값은 유지하고 반환한다.
+  function fillMonthFilter() {
+    const sel = document.getElementById('monthFilter');
+    const cur = sel.value;
+    const counts = {};
+    allItems.filter(isPending).forEach(i => { const k = monthKey(i); counts[k] = (counts[k] || 0) + 1; });
+    const keys = Object.keys(counts).sort().reverse();
+    sel.innerHTML = '<option value="">전체 기간</option>' + keys.map(k => {
+      const [y, m] = k.split('-');
+      return `<option value="${k}">${y}년 ${Number(m)}월 접수 (${counts[k]}건)</option>`;
+    }).join('');
+    sel.value = keys.includes(cur) ? cur : '';
+    return sel.value;
+  }
+
+  function renderPendingSummary(status, month) {
+    const box = document.getElementById('pendingSummary');
+    if (status !== 'pending') { box.style.display = 'none'; return; }
+    const list = allItems.filter(i => isPending(i) && (!month || monthKey(i) === month));
+    const n = f => list.filter(f).length;
+    const d = pendingDays;
+    const tiles = [
+      [month ? `${Number(month.slice(5))}월 접수 미처리` : '미처리 전체', list.length],
+      ['신규 접수', n(i => i.status === 'received')],
+      ['처리 중', n(i => i.status === 'in_progress')],
+      ['긴급', n(i => i.priority === 'urgent'), true],
+      ['담당자 미배정', n(i => !i.assigned_to), true],
+      null,
+      ['3일 이내', n(i => d(i) <= 3)],
+      ['4~7일', n(i => d(i) >= 4 && d(i) <= 7)],
+      ['8~14일', n(i => d(i) >= 8 && d(i) <= 14), true],
+      ['15일 이상', n(i => d(i) >= 15), true]
+    ];
+    box.innerHTML = tiles.map(t => t ? `<div class="ps${t[2] && t[1] ? ' warn' : ''}">${t[0]}<b>${t[1]}건</b></div>` : '<div class="ps-sep"></div>').join('');
+    box.style.display = '';
   }
 
   // 상세 페이지에 들어갔다 "대시보드"로 돌아와도 보던 탭/필터/페이지가 유지되도록
@@ -702,6 +769,7 @@
       status: document.getElementById('statusFilter').value,
       type: document.getElementById('typeFilter').value,
       pri: document.getElementById('priFilter').value,
+      month: document.getElementById('monthFilter').value,
       page: currentPage
     }));
   }
@@ -714,6 +782,8 @@
       document.getElementById('searchInput').value = s.kw || '';
       document.getElementById('typeFilter').value = s.type || '';
       document.getElementById('priFilter').value = s.pri || '';
+      if (s.month) document.getElementById('monthFilter').innerHTML = `<option value="${s.month}">${s.month}</option>`;
+      document.getElementById('monthFilter').value = s.month || '';
       filterByStatus(s.status || '');
       const totalPages = Math.ceil(filtered.length / PER_PAGE) || 1;
       currentPage = Math.min(Math.max(s.page || 1, 1), totalPages);
@@ -730,6 +800,7 @@
       tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state"><div class="ei">🔍</div><div style="font-size:14px; color:#64748b;">검색 결과 없음</div></div></td></tr>`;
       return;
     }
+    const pendingTab = document.getElementById('statusFilter').value === 'pending';
     tbody.innerHTML = page.map(item => {
       const date = item.created_at ? new Date(item.created_at).toLocaleDateString('ko-KR') : '—';
       const priBadge = item.priority==='urgent'?'badge-priority-urgent':(item.priority==='high'?'badge-priority-high':'');
@@ -748,7 +819,7 @@
         <td><span class="${priBadge?'badge '+priBadge:''}">${PRI_ICON[item.priority]||''} ${PRI_LABEL[item.priority]||'—'}</span></td>
         <td><span class="badge ${STATUS_BADGE[item.status]||'badge-received'}">${STATUS_LABEL[item.status]||'—'}</span></td>
         <td style="font-size:12px; color:#64748b;">${item.assigned_to||'<span style=\'color:#fca5a5;\'>미배정</span>'}</td>
-        <td style="font-size:12px; color:#94a3b8;">${date}</td>
+        <td style="font-size:12px; color:#94a3b8;">${date}${pendingTab ? `<br><span style="color:${pendingDays(item) > 7 ? '#dc2626' : '#64748b'}; font-weight:600; white-space:nowrap;">${pendingDays(item)}일 경과</span>` : ''}</td>
         <td>${manageBtn}</td>
       </tr>`;
     }).join('');
