@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>월별 보고서 - FMS Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body { font-family: 'Noto Sans KR', -apple-system, sans-serif; background: #f1f5f9; color: #1e293b; line-height: 1.6; overflow: hidden; }
+
+    .app { display: flex; height: 100vh; overflow: hidden; }
+
+    /* SIDEBAR */
+    .sidebar { width: 240px; flex-shrink: 0; background: #14532d; display: flex; flex-direction: column; height: 100vh; overflow: hidden; z-index: 10; }
+    .sidebar-logo { padding: 20px; border-bottom: 1px solid rgba(255,255,255,0.07); display: flex; align-items: center; gap: 10px; }
+    .sidebar-logo-icon { width: 36px; height: 36px; background: linear-gradient(135deg, #16a34a, #15803d); border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .lmain { font-size: 15px; font-weight: 800; color: #fff; line-height: 1; }
+    .lsub { font-size: 10px; color: rgba(255,255,255,0.4); font-weight: 400; margin-top: 2px; }
+    .sidebar-admin { padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,0.07); display: flex; align-items: center; gap: 9px; }
+    .admin-avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #16a34a, #15803d); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #fff; flex-shrink: 0; }
+    .admin-name { font-size: 12.5px; font-weight: 700; color: #fff; }
+    .admin-role { font-size: 10px; color: rgba(255,255,255,0.4); }
+    .sidebar-nav { flex: 1; padding: 10px; overflow-y: auto; }
+    .nav-section-title { font-size: 9px; font-weight: 700; color: rgba(255,255,255,0.25); text-transform: uppercase; letter-spacing: 1px; padding: 10px 10px 5px; }
+    .nav-item { display: flex; align-items: center; gap: 9px; padding: 10px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.55); cursor: pointer; transition: all 0.2s; margin-bottom: 2px; text-decoration: none; }
+    .nav-item:hover { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.9); }
+    .nav-item.active { background: rgba(74,222,128,0.2); color: #4ade80; }
+    .nav-icon { width: 18px; text-align: center; }
+    .sidebar-bottom { padding: 10px; border-top: 1px solid rgba(255,255,255,0.07); }
+    .logout-btn { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: #f87171; cursor: pointer; border: none; background: none; width: 100%; font-family: inherit; }
+    .logout-btn:hover { background: rgba(239,68,68,0.1); }
+
+    /* MAIN */
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .topbar { background: #fff; border-bottom: 1px solid #e2e8f0; min-height: 60px; display: flex; flex-wrap: wrap; align-items: center; padding: 10px 24px; gap: 10px; flex-shrink: 0; box-shadow: 0 1px 8px rgba(0,0,0,0.04); }
+    .mobile-menu-btn { display: none; background: none; border: none; font-size: 18px; cursor: pointer; color: #475569; }
+    .topbar-title { font-size: 17px; font-weight: 800; color: #0f172a; flex: 1; }
+    .scroll-area { flex: 1; overflow-y: auto; padding: 24px; }
+    .month-sel { font-family: inherit; font-size: 13px; font-weight: 700; padding: 8px 10px; border-radius: 8px; border: 1px solid #e2e8f0; background: #fff; color: #0f172a; }
+    .pdf-btn { padding: 8px 16px; background: #16a34a; color: #fff; border: none; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 7px; font-family: inherit; }
+    .pdf-btn:disabled { opacity: .6; cursor: default; }
+    .hint { font-size: 12.5px; color: #64748b; margin-bottom: 14px; }
+
+    /* A4 보고서 (794×1123px = A4 @96dpi) */
+    .a4-holder { overflow: hidden; }
+    .a4 { width: 794px; height: 1123px; background: #fff; color: #111827; padding: 34px 44px; transform-origin: top left; box-shadow: 0 6px 30px rgba(15,23,42,.12); display: flex; flex-direction: column; gap: 11px; font-size: 11px; line-height: 1.5; overflow: hidden; }
+    .a4.printing { box-shadow: none; transform: none !important; height: 1122px; } /* A4(297mm)=1122.5px, 반올림으로 2쪽 넘김 방지 */
+    .r-head { display: flex; align-items: flex-start; gap: 16px; border-bottom: 2px solid #111827; padding-bottom: 10px; }
+    .r-head h2 { font-size: 21px; font-weight: 800; margin: 0; letter-spacing: -.3px; }
+    .r-head .meta { font-size: 10.5px; color: #4b5563; margin-top: 3px; }
+    .approve { margin-left: auto; border-collapse: collapse; width: auto; flex-shrink: 0; }
+    .approve td, .approve th { border: 1px solid #9ca3af; padding: 2px 0; text-align: center; font-size: 9.5px; background: #fff; color: #374151; font-weight: 600; }
+    .approve th { width: 58px; } .approve td { height: 40px; }
+    .approve .side { width: 18px; letter-spacing: 3px; line-height: 1.3; }
+    .r-sec h3 { font-size: 12.5px; font-weight: 800; margin: 0 0 6px; color: #14532d; }
+    .r-kpis { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid #d1d5db; }
+    .r-kpis > div { padding: 8px 10px; border-right: 1px solid #e5e7eb; }
+    .r-kpis > div:last-child { border-right: 0; }
+    .r-kpis .l { font-size: 10px; color: #6b7280; font-weight: 600; }
+    .r-kpis .v { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .r-kpis .d { font-size: 9.5px; color: #6b7280; font-weight: 600; }
+    .r-summary { background: #f0fdf4; border-left: 3px solid #16a34a; padding: 7px 10px; font-size: 11px; margin-top: 6px; }
+    .r-two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
+    .r-two > div { min-width: 0; }
+    .a4 table.rt { width: 100%; border-collapse: collapse; font-size: 10.5px; table-layout: fixed; }
+    .a4 table.rt th { padding: 4px 7px; font-size: 10px; background: #f3f4f6; color: #374151; border-bottom: 1px solid #d1d5db; text-align: left; font-weight: 700; white-space: nowrap; }
+    .a4 table.rt td { padding: 4px 7px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+    .a4 table.rt .num { text-align: right; }
+    .a4 table.rt tfoot td { font-weight: 800; border-top: 1px solid #9ca3af; }
+    .r-chart { position: relative; height: 128px; }
+    .r-bars { display: flex; flex-direction: column; gap: 4px; }
+    .r-bar { display: grid; grid-template-columns: 62px minmax(0,1fr) 30px; align-items: center; gap: 7px; font-size: 10.5px; }
+    .r-bar > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .r-bar .n { text-align: right; font-weight: 800; }
+    .r-track { height: 8px; background: #f1f5f9; border-radius: 4px; overflow: hidden; }
+    .r-fill { height: 100%; background: #16a34a; border-radius: 4px; }
+    .r-empty { font-size: 10.5px; color: #9ca3af; }
+    .r-note { border: 1px solid #d1d5db; width: 100%; height: 58px; resize: none; font: inherit; font-size: 11px; padding: 6px 8px; color: #111827; background: #fff; white-space: pre-wrap; overflow: hidden; }
+    .r-foot { margin-top: auto; display: flex; justify-content: space-between; font-size: 9.5px; color: #9ca3af; border-top: 1px solid #e5e7eb; padding-top: 6px; }
+
+    /* TOAST */
+    .toast-wrap { position: fixed; top: 70px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; }
+    .toast { background: #fff; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.12); padding: 13px 16px; display: flex; align-items: flex-start; gap: 10px; min-width: 260px; border-left: 3px solid #16a34a; animation: slideIn 0.3s ease; }
+    .toast.error { border-left-color: #ef4444; }
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    .mobile-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 9; }
+    .mobile-overlay.active { display: block; }
+
+    @media (max-width: 900px) {
+      .sidebar { position: fixed; left: -240px; top: 0; bottom: 0; z-index: 100; transition: left 0.3s; }
+      .sidebar.open { left: 0; }
+      .mobile-menu-btn { display: block; }
+      .scroll-area { padding: 16px; }
+    }
+  </style>
+  <!-- Supabase: ① supabase-js → ② config → ③ db.js (로드 순서 중요) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="db.js"></script>
+</head>
+<body>
+
+<div class="mobile-overlay" id="mobileOverlay" onclick="closeSidebar()"></div>
+
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="sidebar-logo-icon">🏢</div>
+      <div><div class="lmain">FMS Admin</div><div class="lsub">시설관리 관리자</div></div>
+    </div>
+    <div class="sidebar-admin">
+      <div class="admin-avatar" id="adminAvatar">A</div>
+      <div>
+        <div class="admin-name" id="adminName">관리자</div>
+        <div class="admin-role" id="adminRole">슈퍼 관리자</div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-title">메인</div>
+      <a href="admin-dashboard.html" class="nav-item"><span class="nav-icon">📊</span> 대시보드</a>
+      <a href="admin-stats.html" class="nav-item"><span class="nav-icon">📈</span> 통계 분석</a>
+      <a href="admin-report.html" class="nav-item active"><span class="nav-icon">📄</span> 월별 보고서</a>
+      <div class="nav-section-title">시스템</div>
+      <a href="admin-recipients.html" class="nav-item" id="navRecipients" style="display:none;"><span class="nav-icon">📧</span> 메일 발송 대상</a>
+      <a href="index.html" class="nav-item" target="_blank"><span class="nav-icon">🌐</span> 사용자 사이트</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <button class="logout-btn" onclick="logout()"><i class="fas fa-sign-out-alt"></i> 로그아웃</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <button class="mobile-menu-btn" onclick="openSidebar()"><i class="fas fa-bars"></i></button>
+      <span class="topbar-title">📄 월별 보고서</span>
+      <select class="month-sel" id="monthSel" aria-label="보고 월"></select>
+      <button class="pdf-btn" id="pdfBtn" onclick="downloadPdf()"><i class="fas fa-file-pdf"></i> PDF 다운로드</button>
+    </div>
+    <div class="scroll-area">
+      <p class="hint">보고할 달을 고르면 A4 한 장으로 정리됩니다. 수치는 그달 말일 기준입니다. "특이사항" 칸은 직접 입력한 뒤 PDF로 받으세요.</p>
+      <div class="a4-holder" id="a4Holder">
+        <div class="a4" id="a4">
+          <div class="r-head">
+            <div>
+              <h2 id="rTitle">불러오는 중…</h2>
+              <div class="meta" id="rMeta"></div>
+            </div>
+            <table class="approve" aria-label="결재란">
+              <tr><td class="side" rowspan="2">결<br>재</td><th>담당</th><th>팀장</th><th>이사</th></tr>
+              <tr><td></td><td></td><td></td></tr>
+            </table>
+          </div>
+
+          <div class="r-sec">
+            <h3>1. 월간 요약</h3>
+            <div class="r-kpis" id="rKpis"></div>
+            <div class="r-summary" id="rSummary"></div>
+          </div>
+
+          <div class="r-two">
+            <div class="r-sec"><h3>2. 분류별 현황</h3><table class="rt" id="rCat"></table></div>
+            <div class="r-sec"><h3>3. 최근 6개월 접수 추이</h3><div class="r-chart"><canvas id="rTrend"></canvas></div></div>
+          </div>
+
+          <div class="r-two">
+            <div class="r-sec"><h3>4. 층별 접수 (상위 5개)</h3><div class="r-bars" id="rFloor"></div></div>
+            <div class="r-sec"><h3>5. 처리 소요일 (완료 건)</h3><div class="r-bars" id="rLead"></div></div>
+          </div>
+
+          <div class="r-sec"><h3>6. 주요 처리 사례</h3><table class="rt" id="rCases"></table></div>
+          <div class="r-sec"><h3 id="rOpenTitle">7. 미처리 민원</h3><table class="rt" id="rOpen"></table></div>
+
+          <div class="r-sec">
+            <h3>8. 특이사항 및 다음 달 계획</h3>
+            <textarea class="r-note" id="rNote" aria-label="특이사항 및 다음 달 계획" placeholder="특이사항과 다음 달 계획을 입력하세요."></textarea>
+          </div>
+
+          <div class="r-foot"><span>FMS 시설관리 민원 시스템</span><span id="rPrinted"></span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+  // 인증 확인 (Supabase Auth 세션)
+  (async () => {
+    const { data } = await window.sbClient.auth.getSession();
+    if (!data || !data.session) { location.href = 'admin-login.html'; return; }
+    const email = data.session.user.email || '관리자';
+    const name = (data.session.user.user_metadata && data.session.user.user_metadata.name) || email.split('@')[0];
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    set('adminName', name);
+    set('adminRole', '관리자');
+    // 메일 발송 대상 메뉴는 슈퍼관리자에게만 보임
+    window.sbClient.rpc('fms_is_super').then(function (r) { if (r.data === true) document.getElementById('navRecipients').style.display = ''; });
+    set('adminAvatar', name[0].toUpperCase());
+  })();
+  async function logout() { if (confirm('로그아웃 하시겠습니까?')) { await window.sbClient.auth.signOut(); location.href = 'admin-login.html'; } }
+  function openSidebar() { document.getElementById('sidebar').classList.add('open'); document.getElementById('mobileOverlay').classList.add('active'); }
+  function closeSidebar() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('mobileOverlay').classList.remove('active'); }
+  function showToast(title, msg, type = 'info') {
+    const el = document.createElement('div');
+    el.className = 'toast ' + type;
+    el.innerHTML = `<div><div style="font-size:13px;font-weight:700;color:#0f172a;">${title}</div><div style="font-size:12px;color:#64748b;margin-top:2px;">${msg}</div></div>`;
+    document.getElementById('toastWrap').appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+
+  Chart.defaults.font.family = "'Noto Sans KR', sans-serif";
+
+  const DAY = 86400000;
+  const CAT_LABEL = { construction: '건축·인테리어', equipment: '설비·공조', electric: '전기·통신', cleaning: '환경·청소', other: '기타' };
+  const PRI_LABEL = { urgent: '긴급', high: '높음', medium: '보통', low: '낮음' };
+  const LEAD_BINS = [['당일~1일', 0, 1], ['2~3일', 2, 3], ['4~7일', 4, 7], ['8~14일', 8, 14], ['15일 이상', 15, Infinity]];
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const daysBetween = (a, b) => Math.floor((b - a) / DAY);
+  const inRange = (t, s, e) => t >= s.getTime() && t < e.getTime();
+  const countBy = (list, key) => { const m = {}; list.forEach(i => { const k = i[key]; m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  function barsHTML(rows, color) {
+    if (!rows.length) return '<div class="r-empty">해당 데이터가 없습니다.</div>';
+    const max = Math.max(1, ...rows.map(r => r[1]));
+    return rows.map(([l, n]) => `<div class="r-bar"><span>${esc(l)}</span><div class="r-track"><div class="r-fill" style="width:${n / max * 100}%;${color ? 'background:' + color : ''}"></div></div><span class="n">${n}건</span></div>`).join('');
+  }
+
+  let items = [];
+  let rTrendChart;
+
+  async function loadData() {
+    try {
+      const res = await fetch('tables/complaints?limit=1000');
+      const data = await res.json();
+      items = (data.data || []).filter(i => !i.deleted_at).map(i => {
+        const done = i.completed_at ? Date.parse(i.completed_at) : NaN;
+        return Object.assign({}, i, {
+          _created: Number(i.created_at),
+          _completed: isNaN(done) ? null : done,
+          _floor: (i.floor || '').trim() || '미입력',
+        });
+      });
+      renderReport();
+    } catch (e) {
+      console.error(e);
+      showToast('오류', '민원 데이터를 불러오지 못했습니다.', 'error');
+    }
+  }
+
+  // 월 선택: 이번 달 포함 최근 12개월, 기본값은 지난달
+  const monthSel = document.getElementById('monthSel');
+  (function fillMonths() {
+    const now = new Date();
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      monthSel.add(new Option(`${d.getFullYear()}년 ${d.getMonth() + 1}월`, `${d.getFullYear()}-${d.getMonth()}`));
+    }
+    monthSel.selectedIndex = 1;
+  })();
+  monthSel.onchange = renderReport;
+
+  function renderReport() {
+    const now = Date.now();
+    const [y, m] = monthSel.value.split('-').map(Number);
+    const s = new Date(y, m, 1), e = new Date(y, m + 1, 1), end = Math.min(e.getTime(), now);
+    const ps = new Date(y, m - 1, 1);
+    // 월말 기준 상태: 반려는 반려, 완료일이 기준 시점 이전이면 완료, 나머지는 처리 중
+    const stAt = (i, t) => i.status === 'rejected' ? 'rejected' : (i._completed != null && i._completed < t ? 'completed' : 'open');
+    const cur = items.filter(i => inRange(i._created, s, e));
+    const prev = items.filter(i => inRange(i._created, ps, s));
+    const c = (l, st, t) => l.filter(i => stAt(i, t) === st).length;
+    const cDone = c(cur, 'completed', end), pDone = c(prev, 'completed', s.getTime());
+    const cOpen = c(cur, 'open', end), pOpen = c(prev, 'open', s.getTime());
+    const cRej = c(cur, 'rejected', end), pRej = c(prev, 'rejected', s.getTime());
+    const rate = cur.length ? Math.round(cDone / cur.length * 100) : 0;
+    const prate = prev.length ? Math.round(pDone / prev.length * 100) : 0;
+
+    document.getElementById('rTitle').textContent = `시설관리 민원 월간 보고 (${y}년 ${m + 1}월)`;
+    document.getElementById('rMeta').textContent = `보고 기간: ${y}. ${m + 1}. 1. ~ ${y}. ${m + 1}. ${new Date(y, m + 1, 0).getDate()}.   |   작성 부서: 시설관리실`;
+    const t = new Date(now);
+    document.getElementById('rPrinted').textContent = `작성일 ${t.getFullYear()}. ${t.getMonth() + 1}. ${t.getDate()}.`;
+
+    const dd = (a, b) => { const d = a - b; return d > 0 ? `전월 대비 +${d}` : d < 0 ? `전월 대비 ${d}` : '전월과 같음'; };
+    document.getElementById('rKpis').innerHTML = [
+      ['접수', cur.length + '건', dd(cur.length, prev.length)],
+      ['완료', cDone + '건', dd(cDone, pDone)],
+      ['처리 중', cOpen + '건', dd(cOpen, pOpen)],
+      ['반려', cRej + '건', dd(cRej, pRej)],
+      ['완료율', rate + '%', `전월 ${prate}%`],
+    ].map(([l, v, d]) => `<div><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
+
+    const byCat = countBy(cur, 'category');
+    const diff = cur.length - prev.length;
+    const urgent = cur.filter(i => i.priority === 'urgent').length;
+    let summary = `${m + 1}월 접수는 ${cur.length}건으로 전월보다 ${diff === 0 ? '변동이 없었습니다' : Math.abs(diff) + '건 ' + (diff > 0 ? '늘었습니다' : '줄었습니다')}.`;
+    if (byCat[0]) summary += ` ${CAT_LABEL[byCat[0][0]] || byCat[0][0]}가 ${byCat[0][1]}건으로 가장 많았습니다.`;
+    summary += ` 월말 기준 ${cDone}건을 완료했고 ${cOpen}건은 처리 중입니다.`;
+    if (urgent) summary += ` 긴급 민원은 ${urgent}건이었습니다.`;
+    document.getElementById('rSummary').textContent = summary;
+
+    // 2. 분류별 현황
+    const row = (k) => { const l = cur.filter(i => i.category === k); return [l.length, c(l, 'completed', end), c(l, 'open', end), c(l, 'rejected', end), prev.filter(i => i.category === k).length]; };
+    const rows = Object.keys(CAT_LABEL).map(k => [CAT_LABEL[k], ...row(k)]);
+    const tot = [1, 2, 3, 4, 5].map(ix => rows.reduce((a, r) => a + r[ix], 0));
+    document.getElementById('rCat').innerHTML = `<colgroup><col style="width:28%"><col><col><col><col><col style="width:19%"></colgroup><thead><tr><th>분류</th><th class="num">접수</th><th class="num">완료</th><th class="num">처리 중</th><th class="num">반려</th><th class="num">전월 접수</th></tr></thead><tbody>`
+      + rows.map(r => `<tr><td>${r[0]}</td>${r.slice(1).map(n => `<td class="num">${n}</td>`).join('')}</tr>`).join('')
+      + `</tbody><tfoot><tr><td>합계</td>${tot.map(n => `<td class="num">${n}</td>`).join('')}</tr></tfoot>`;
+
+    // 3. 최근 6개월 추이
+    const six = []; for (let i = 5; i >= 0; i--) six.push(new Date(y, m - i, 1));
+    const sixVals = six.map(d => items.filter(i => inRange(i._created, d, new Date(d.getFullYear(), d.getMonth() + 1, 1))).length);
+    rTrendChart && rTrendChart.destroy();
+    rTrendChart = new Chart(document.getElementById('rTrend'), {
+      type: 'bar',
+      data: { labels: six.map(d => `${d.getMonth() + 1}월`), datasets: [{ data: sixVals, backgroundColor: six.map((_, ix) => ix === 5 ? '#16a34a' : '#bbf7d0'), borderRadius: 3 }] },
+      options: { animation: false, responsive: true, maintainAspectRatio: false, layout: { padding: { top: 14 } }, plugins: { legend: { display: false }, tooltip: { enabled: false } }, scales: { x: { grid: { display: false }, ticks: { font: { size: 10 }, color: '#374151' } }, y: { beginAtZero: true, ticks: { precision: 0, font: { size: 9 }, color: '#6b7280' }, grid: { color: '#f3f4f6' } } } },
+      plugins: [{ id: 'vals', afterDatasetsDraw(ch) { const x = ch.ctx; x.save(); x.font = "700 10px 'Noto Sans KR'"; x.fillStyle = '#111827'; x.textAlign = 'center'; ch.getDatasetMeta(0).data.forEach((b, ix) => x.fillText(sixVals[ix], b.x, b.y - 3)); x.restore(); } }],
+    });
+
+    // 4. 층별 / 5. 처리 소요일
+    document.getElementById('rFloor').innerHTML = barsHTML(countBy(cur, '_floor').slice(0, 5));
+    const doneList = cur.filter(i => stAt(i, end) === 'completed');
+    const bins = LEAD_BINS.map(([label, lo, hi]) => [label, doneList.filter(i => { const d = daysBetween(i._created, i._completed); return d >= lo && d <= hi; }).length]);
+    document.getElementById('rLead').innerHTML = doneList.length ? barsHTML(bins, '#8b5cf6') : '<div class="r-empty">완료된 민원이 없습니다.</div>';
+
+    // 6. 주요 처리 사례: 그달 완료 건 중 긴급 > 높음 > 보통 > 낮음 순, 최대 3건
+    const rank = { urgent: 0, high: 1, medium: 2, low: 3 };
+    const cases = items.filter(i => i.status === 'completed' && i._completed != null && inRange(i._completed, s, e))
+      .sort((a, b) => (rank[a.priority] ?? 4) - (rank[b.priority] ?? 4) || b._completed - a._completed).slice(0, 3);
+    document.getElementById('rCases').innerHTML = `<colgroup><col style="width:17%"><col style="width:9%"><col style="width:9%"><col style="width:27%"><col><col style="width:8%"></colgroup><thead><tr><th>접수번호</th><th>우선순위</th><th>위치</th><th>내용</th><th>처리 결과</th><th class="num">소요일</th></tr></thead><tbody>`
+      + (cases.map(i => `<tr><td>${esc(i.ticket_number)}</td><td>${PRI_LABEL[i.priority] || '-'}</td><td>${esc(i._floor)}</td><td>${esc(i.title)}</td><td>${esc(i.result_note || '-')}</td><td class="num">${daysBetween(i._created, i._completed)}일</td></tr>`).join('') || '<tr><td colspan="6">해당 월에 완료된 민원이 없습니다.</td></tr>') + '</tbody>';
+
+    // 7. 미처리: 월말까지 끝나지 않은 모든 건(이전 달 이월 포함), 오래된 순 5건
+    const open = items.filter(i => i._created < end && stAt(i, end) === 'open').sort((a, b) => a._created - b._created);
+    document.getElementById('rOpenTitle').textContent = `7. 미처리 민원 (월말 기준 ${open.length}건${open.length > 5 ? ', 오래된 순 5건 표시' : ''})`;
+    document.getElementById('rOpen').innerHTML = `<colgroup><col style="width:17%"><col style="width:29%"><col style="width:9%"><col style="width:12%"><col><col style="width:8%"></colgroup><thead><tr><th>접수번호</th><th>제목</th><th>위치</th><th>담당자</th><th>진행 상황</th><th class="num">경과일</th></tr></thead><tbody>`
+      + (open.slice(0, 5).map(i => `<tr><td>${esc(i.ticket_number)}</td><td>${esc(i.title)}</td><td>${esc(i._floor)}</td><td>${esc(i.assigned_to || '미배정')}</td><td>${esc(i.progress_note || i.delay_reason || '-')}</td><td class="num">${daysBetween(i._created, end)}일</td></tr>`).join('') || '<tr><td colspan="6">미처리 민원이 없습니다.</td></tr>') + '</tbody>';
+    fitA4();
+  }
+
+  function fitA4() {
+    const holder = document.getElementById('a4Holder'), a4 = document.getElementById('a4');
+    if (a4.classList.contains('printing')) return;
+    const scale = Math.min(1, holder.clientWidth / 794);
+    a4.style.transform = `scale(${scale})`;
+    holder.style.height = (1123 * scale) + 'px';
+  }
+  window.addEventListener('resize', fitA4);
+
+  // PDF 다운로드: 화면 축소를 풀고, 입력칸을 글자로 바꾼 뒤 A4 그대로 저장
+  async function downloadPdf() {
+    if (typeof html2pdf === 'undefined') { showToast('오류', 'PDF 도구를 불러오지 못했습니다. 새로고침 후 다시 시도하세요.', 'error'); return; }
+    const btn = document.getElementById('pdfBtn'), a4 = document.getElementById('a4'), note = document.getElementById('rNote');
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> PDF 만드는 중...';
+    const noteDiv = document.createElement('div');
+    noteDiv.className = 'r-note';
+    noteDiv.textContent = note.value;
+    note.replaceWith(noteDiv);
+    a4.classList.add('printing');
+    const [y, m] = monthSel.value.split('-').map(Number);
+    try {
+      await html2pdf().set({
+        margin: 0,
+        filename: `시설관리_민원_월간보고_${y}-${String(m + 1).padStart(2, '0')}.pdf`,
+        image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        // pagebreak 'avoid-all'은 A4 높이와 같은 보고서 전체를 다음 쪽으로 밀어 빈 1쪽이 생기므로 쓰지 않음
+      }).from(a4).save();
+    } catch (e) {
+      console.error('[downloadPdf] 실패:', e);
+      showToast('오류', 'PDF를 만드는 중 오류가 발생했습니다.', 'error');
+    } finally {
+      noteDiv.replaceWith(note);
+      a4.classList.remove('printing');
+      fitA4();
+      btn.disabled = false;
+      btn.innerHTML = original;
+    }
+  }
+
+  loadData();
+</script>
+</body>
+</html>
