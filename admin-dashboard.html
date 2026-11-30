@@ -826,16 +826,22 @@
     } catch (e) {
       bitmap = await createImageBitmap(blob);
     }
+    // 원본 해상도 PNG로 넣으면 사진이 많을 때 파일이 수 GB가 되어 엑셀 생성이 멈추므로 축소 + JPEG로 저장
+    const scale = Math.min(1, EXCEL_IMG_MAX / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     if (bitmap.close) bitmap.close();
-    const normalizedBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    const normalizedBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
     return { blob: normalizedBlob, w: canvas.width, h: canvas.height };
   }
 
   const EXCEL_THUMB = 80; // 셀에 넣을 사진 최대 가로/세로(px)
+  const EXCEL_IMG_MAX = 1000; // 엑셀에 저장할 사진 최대 해상도(px) — 확대해서 볼 수 있을 정도만
 
   async function addPhotoToCell(workbook, sheet, url, rowNumber, colNumber) {
     try {
@@ -849,7 +855,7 @@
         if (naturalW >= naturalH) { w = EXCEL_THUMB; h = Math.round(EXCEL_THUMB * naturalH / naturalW) || EXCEL_THUMB; }
         else { h = EXCEL_THUMB; w = Math.round(EXCEL_THUMB * naturalW / naturalH) || EXCEL_THUMB; }
       }
-      const imageId = workbook.addImage({ buffer: arrBuf, extension: 'png' });
+      const imageId = workbook.addImage({ buffer: arrBuf, extension: 'jpeg' });
       sheet.addImage(imageId, {
         tl: { col: colNumber - 1 + 0.06, row: rowNumber - 1 + 0.06 },
         ext: { width: w, height: h }
