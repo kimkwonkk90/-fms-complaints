@@ -510,6 +510,7 @@
                     <th>제목</th>
                     <th>접수자</th>
                     <th>층수/부서</th>
+                    <th>접수유형</th>
                     <th>우선순위</th>
                     <th>상태</th>
                     <th>담당자</th>
@@ -518,7 +519,7 @@
                   </tr>
                 </thead>
                 <tbody id="tableBody">
-                  <tr><td colspan="10" style="text-align:center; padding:40px; color:#94a3b8;">불러오는 중...</td></tr>
+                  <tr><td colspan="11" style="text-align:center; padding:40px; color:#94a3b8;">불러오는 중...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -588,6 +589,8 @@
   const CAT_LABEL = { construction:'건축·인테리어', equipment:'설비·공조', electric:'전기·통신', cleaning:'환경·청소', other:'기타' };
   const PRI_LABEL = { low:'낮음', medium:'보통', high:'높음', urgent:'긴급' };
   const PRI_ICON = { low:'🔵', medium:'🟢', high:'🟠', urgent:'🔴' };
+  // 관리자가 지정하는 접수유형 (관리자 화면 전용, 공개 뷰에는 없음)
+  const INTAKE_LABEL = { complaint:'민원', defect:'하자', cj_defect:'CJ하자' };
 
   let allItems = [], filtered = [], currentPage = 1;
   const PER_PAGE = 15;
@@ -797,7 +800,7 @@
     const start = (currentPage-1)*PER_PAGE;
     const page = filtered.slice(start, start+PER_PAGE);
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state"><div class="ei">🔍</div><div style="font-size:14px; color:#64748b;">검색 결과 없음</div></div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="11"><div class="empty-state"><div class="ei">🔍</div><div style="font-size:14px; color:#64748b;">검색 결과 없음</div></div></td></tr>`;
       return;
     }
     const pendingTab = document.getElementById('statusFilter').value === 'pending';
@@ -816,6 +819,7 @@
         <td style="max-width:180px; font-weight:600; font-size:13px;">${(item.title||'').substring(0,22)}${(item.title||'').length>22?'…':''}</td>
         <td style="font-size:12px;">${item.submitter_name||'—'}</td>
         <td style="font-size:12px; color:#64748b;">${item.department||'—'}${item.floor?' / '+item.floor:''}</td>
+        <td style="font-size:12px; font-weight:600; color:${item.intake_type==='cj_defect'?'#7c3aed':'#334155'};">${INTAKE_LABEL[item.intake_type]||'<span style="color:#cbd5e1;">—</span>'}</td>
         <td><span class="${priBadge?'badge '+priBadge:''}">${PRI_ICON[item.priority]||''} ${PRI_LABEL[item.priority]||'—'}</span></td>
         <td><span class="badge ${STATUS_BADGE[item.status]||'badge-received'}">${STATUS_LABEL[item.status]||'—'}</span></td>
         <td style="font-size:12px; color:#64748b;">${item.assigned_to||'<span style=\'color:#fca5a5;\'>미배정</span>'}</td>
@@ -976,6 +980,7 @@
         { header: '접수번호', key: 'ticket', width: 16 },
         { header: '상태', key: 'status', width: 9 },
         { header: '유형', key: 'type', width: 8 },
+        { header: '접수유형', key: 'intake', width: 9 },
         { header: '분류', key: 'category', width: 14 },
         { header: '제목', key: 'title', width: 26 },
         { header: '상세내용', key: 'desc', width: 34 },
@@ -1000,7 +1005,7 @@
       headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
       headerRow.height = 20;
 
-      const photoStartCol = 18; // 접수사진1 컬럼 번호(1-based) — '상태' 컬럼이 추가되어 한 칸 밀림
+      const photoStartCol = 19; // 접수사진1 컬럼 번호(1-based) — '상태', '접수유형' 컬럼이 추가되어 밀림
       const resultPhotoStartCol = photoStartCol + MAX_PHOTOS;
 
       const photoJobs = [];
@@ -1011,6 +1016,7 @@
           ticket: item.ticket_number || '',
           status: STATUS_LABEL[item.status] || item.status || '',
           type: TYPE_LABEL[item.type] || item.type || '',
+          intake: INTAKE_LABEL[item.intake_type] || '',
           category: CAT_LABEL[item.category] || item.category || '',
           title: item.title || '',
           desc: item.description || '',

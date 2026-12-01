@@ -190,6 +190,10 @@
       height: 100%;
     }
     .right-section { padding: 20px; border-bottom: 1px solid #e2e8f0; }
+    .intake-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .intake-opt { padding: 11px 0; border: 2px solid #e2e8f0; border-radius: 10px; background: #fff; font: inherit; font-size: 13px; font-weight: 700; color: #475569; cursor: pointer; transition: all 0.15s; }
+    .intake-opt:hover { border-color: #16a34a; }
+    .intake-opt.selected { border-color: #16a34a; background: #f0fdf4; color: #15803d; }
     .right-title { font-size: 13px; font-weight: 800; color: #0f172a; margin-bottom: 14px; display: flex; align-items: center; gap: 6px; }
 
     /* STATUS FLOW */
@@ -721,6 +725,16 @@
             </select>
           </div>
 
+          <!-- INTAKE TYPE (관리자 전용) -->
+          <div class="right-section">
+            <div class="right-title">🏷️ 접수유형</div>
+            <div class="intake-grid">
+              ${[['complaint','민원'],['defect','하자'],['cj_defect','CJ하자']].map(([v,l]) =>
+                `<button type="button" class="intake-opt ${item.intake_type===v?'selected':''}" data-v="${v}" onclick="selectIntake('${v}')">${l}</button>`).join('')}
+            </div>
+            <input type="hidden" id="intakeType" value="${item.intake_type||''}">
+          </div>
+
           <!-- PRIORITY -->
           <div class="right-section">
             <div class="right-title">⚡ 우선순위</div>
@@ -936,6 +950,11 @@
     }
   }
 
+  function selectIntake(v) {
+    document.getElementById('intakeType').value = v;
+    document.querySelectorAll('.intake-opt').forEach(b => b.classList.toggle('selected', b.dataset.v === v));
+  }
+
   async function saveAll() {
     const status = document.getElementById('selectedStatus').value;
     const assignedTo = document.getElementById('assignedTo').value;
@@ -1006,6 +1025,8 @@
       patch.requester_confirmed_at = null;
       patch.requester_confirmed_by = null;
     }
+    const intakeType = document.getElementById('intakeType').value;
+    if (intakeType) patch.intake_type = intakeType;
     if (resultNote) patch.result_note = resultNote;
     if (adminMemo) patch.admin_memo = adminMemo;
     if (status === 'completed') {
